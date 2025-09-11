@@ -68,13 +68,27 @@ class VerilogAnalyzer:
                 in_port_list = False
                 continue
             
-            # Check for port declarations
-            if in_port_list and not line.startswith('(') and not line.startswith(')'):
-                port_match = re.match(r'(\w+)\s*,\s*$', line)
-                if port_match:
-                    port_name = port_match.group(1)
+            # Check for port declarations (support ANSI-style inside header)
+            if in_port_list and not line.startswith('('):
+                # End of ANSI port list
+                if line == ');' or line.endswith(');'):
+                    in_port_list = False
+                    continue
+                # ANSI style: input [7:0] a, b,
+                m = re.match(r'(input|output|inout)\s+(?:\[[^\]]+\]\s*)?(.+?)[,;]?$', line)
+                if m:
+                    direction = m.group(1)
+                    names_part = m.group(2)
+                    for name in [n.strip().rstrip(')') for n in names_part.split(',') if n.strip()]:
+                        self.module_ports[name] = direction
+                        self.signal_declarations[name] = direction
+                    continue
+                # Bare name in port list: a,
+                bare = re.match(r'(\w+)\s*,?$', line)
+                if bare:
+                    port_name = bare.group(1)
                     self.module_ports[port_name] = "unknown"
-                continue
+                    continue
             
             # Check for input/output declarations
             if in_module and not in_port_list:
@@ -256,7 +270,11 @@ class VerilogAnalyzer:
                     not re.match(r'^\d+\'[bdoh]', signal) and  # Literals like 4'b0
                     not re.match(r'^[01]+\'b[01]+', signal) and  # Binary literals like 8'b11111111
                     not re.match(r'^[0-9a-fA-F]+\'h[0-9a-fA-F]+', signal) and  # Hex literals
-                    not re.match(r'^[0-9]+\'d[0-9]+', signal)):  # Decimal literals
+                    not re.match(r'^[0-9]+\'d[0-9]+', signal) and  # Decimal literals
+                    not re.match(r'^b[01]+$', signal) and  # Split literal tails like b11111111
+                    not re.match(r'^h[0-9a-fA-F]+$', signal) and
+                    not re.match(r'^d[0-9]+$', signal) and
+                    signal not in {'display'}):
                     all_signals.add(signal)
         
         # Check for undefined signals
@@ -270,7 +288,11 @@ class VerilogAnalyzer:
                 not re.match(r'^\d+\'[bdoh]', signal) and  # Literals like 4'b0
                 not re.match(r'^[01]+\'b[01]+', signal) and  # Binary literals like 8'b11111111
                 not re.match(r'^[0-9a-fA-F]+\'h[0-9a-fA-F]+', signal) and  # Hex literals
-                not re.match(r'^[0-9]+\'d[0-9]+', signal)):  # Decimal literals
+                not re.match(r'^[0-9]+\'d[0-9]+', signal) and  # Decimal literals
+                not re.match(r'^b[01]+$', signal) and
+                not re.match(r'^h[0-9a-fA-F]+$', signal) and
+                not re.match(r'^d[0-9]+$', signal) and
+                signal not in {'display'}):
                 # Find line number where signal is used
                 for i, line in enumerate(lines, 1):
                     if signal in line and not line.strip().startswith('//'):

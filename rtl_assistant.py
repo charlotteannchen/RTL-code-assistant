@@ -21,6 +21,7 @@ from generators.verilog_generator import VerilogGenerator
 from generators.vhdl_generator import VHDLGenerator
 from verifiers.verilog_analyzer import VerilogAnalyzer
 from utils.code_formatter import VerilogFormatter
+from utils.llm_refiner import LLMRefiner
 
 console = Console()
 
@@ -39,7 +40,8 @@ def cli():
 @click.option('--output', '-o', help='Output file path')
 @click.option('--testbench', '-t', is_flag=True, help='Generate testbench')
 @click.option('--analyze', '-a', is_flag=True, help='Analyze generated code for issues')
-def generate(description, language, output, testbench, analyze):
+@click.option('--autofix', is_flag=True, help='Use LLM to auto-fix issues after analysis')
+def generate(description, language, output, testbench, analyze, autofix):
     """Generate RTL code from natural language description"""
     
     console.print(f"\n[bold blue]Generating {language.upper()} code...[/bold blue]")
@@ -81,6 +83,7 @@ use ieee.numeric_std.all;
         console.print(Panel(syntax, title=f"Generated {language.upper()} Code", border_style="green"))
         
         # Analyze code if requested
+        issues_text = None
         if analyze and language == 'verilog':
             console.print("\n[bold yellow]Analyzing code for issues...[/bold yellow]")
             analyzer = VerilogAnalyzer()
@@ -88,9 +91,22 @@ use ieee.numeric_std.all;
             
             if issues:
                 console.print("\n[bold red]Issues Found:[/bold red]")
-                console.print(analyzer.format_issues())
+                issues_text = analyzer.format_issues()
+                console.print(issues_text)
             else:
                 console.print("\n[bold green]✓ No issues found![/bold green]")
+
+        # Autofix with LLM
+        if autofix:
+            try:
+                if language != 'verilog':
+                    console.print("[bold yellow]Autofix currently supports Verilog best. Proceeding anyway...[/bold yellow]")
+                console.print("\n[bold blue]Refining code with LLM...[/bold blue]")
+                refiner = LLMRefiner()
+                refined = refiner.refine(description, language, module_code, issues_text or "")
+                module_code = refined or module_code
+            except Exception as e:
+                console.print(f"[bold yellow]Autofix skipped:[/bold yellow] {e}")
         
         # Save to file if output specified
         if output:
@@ -115,7 +131,8 @@ use ieee.numeric_std.all;
 @click.argument('file_path')
 @click.option('--format', '-f', is_flag=True, help='Format the code')
 @click.option('--comments', '-c', is_flag=True, help='Add helpful comments')
-def analyze(file_path, format, comments):
+@click.option('--autofix', is_flag=True, help='Use LLM to auto-fix detected issues')
+def analyze(file_path, format, comments, autofix):
     """Analyze existing Verilog code for issues"""
     
     if not os.path.exists(file_path):
@@ -165,6 +182,21 @@ def analyze(file_path, format, comments):
     else:
         console.print("\n[bold green]✓ No issues found![/bold green]")
 
+    # Optional autofix
+    if autofix:
+        try:
+            console.print("\n[bold blue]Refining code with LLM...[/bold blue]")
+            refiner = LLMRefiner()
+            refined = refiner.refine("Refine existing RTL per issues above", "verilog", code, analyzer.format_issues())
+            syntax = Syntax(refined, "verilog", theme="monokai", line_numbers=True)
+            console.print(Panel(syntax, title="Refined Code", border_style="cyan"))
+            output_file = file_path.replace('.v', '_refined.v')
+            with open(output_file, 'w') as f:
+                f.write(refined)
+            console.print(f"[bold green]Refined code saved to: {output_file}[/bold green]")
+        except Exception as e:
+            console.print(f"[bold yellow]Autofix skipped:[/bold yellow] {e}")
+
 
 @cli.command()
 @click.argument('file_path')
@@ -209,7 +241,8 @@ def format(file_path, output):
 
 
 @cli.command()
-def demo():
+@click.option('--autofix', is_flag=True, help='Use LLM to auto-fix generated code')
+def demo(autofix):
     """Run interactive demo"""
     
     console.print(Panel(
@@ -267,9 +300,20 @@ endmodule
             
             if issues:
                 console.print("\n[bold red]Issues Found:[/bold red]")
-                console.print(analyzer.format_issues())
+                issues_text = analyzer.format_issues()
+                console.print(issues_text)
             else:
+                issues_text = ""
                 console.print("\n[bold green]✓ No issues found![/bold green]")
+
+            if autofix:
+                try:
+                    console.print("\n[bold blue]Refining code with LLM...[/bold blue]")
+                    refiner = LLMRefiner()
+                    refined = refiner.refine(selected_example, "verilog", module_code, issues_text)
+                    module_code = refined or module_code
+                except Exception as e:
+                    console.print(f"[bold yellow]Autofix skipped:[/bold yellow] {e}")
             
             # Save demo file
             demo_file = f"demo_{module.name}.v"

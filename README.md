@@ -30,6 +30,8 @@ cd RTL-code-assistant
 
 2. Install dependencies:
 ```bash
+conda create -n rtl-assistant python=3.10
+conda activate rtl-assistant
 pip install -r requirements.txt
 ```
 
@@ -44,36 +46,36 @@ chmod +x rtl_assistant.py
 
 ```bash
 # Generate a 4-bit counter with reset and enable
-./rtl_assistant.py generate "4-bit counter with reset and enable"
+python rtl_assistant.py generate "4-bit counter with reset and enable"
 
 # Generate an 8-bit adder with testbench
-./rtl_assistant.py generate "8-bit adder with carry in and carry out" --testbench
+python rtl_assistant.py generate "8-bit adder with carry in and carry out" --testbench
 
 # Generate VHDL code
-./rtl_assistant.py generate "16-bit register with enable" --language vhdl
+python rtl_assistant.py generate "16-bit register with enable" --language vhdl
 
 # Save to file and analyze
-./rtl_assistant.py generate "4:1 multiplexer with 8-bit data" -o mux.v --analyze
+python rtl_assistant.py generate "4:1 multiplexer with 8-bit data" -o mux.v --analyze
 ```
 
 ### Analyze Existing Code
 
 ```bash
 # Analyze Verilog file for issues
-./rtl_assistant.py analyze my_module.v
+python rtl_assistant.py analyze my_module.v
 
 # Format and add comments
-./rtl_assistant.py analyze my_module.v --format --comments
+python rtl_assistant.py analyze my_module.v --format --comments
 
 # Format code and save to new file
-./rtl_assistant.py format my_module.v -o my_module_formatted.v
+python rtl_assistant.py format my_module.v -o my_module_formatted.v
 ```
 
 ### Interactive Demo
 
 ```bash
 # Run interactive demo with examples
-./rtl_assistant.py demo
+python rtl_assistant.py demo
 ```
 
 ## Examples
