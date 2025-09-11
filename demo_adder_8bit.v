@@ -1,4 +1,3 @@
-```verilog
 module adder_8bit (
     input [7:0] a,
     input [7:0] b,
@@ -49,4 +48,3 @@ module adder_8bit_tb;
         $finish;
     end
 endmodule
-```

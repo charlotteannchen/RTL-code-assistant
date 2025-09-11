@@ -338,6 +338,9 @@ def _format_verilog_ports(ports):
         direction = port["direction"]
         name = port["name"]
         width = port.get("width", "")
+        # Normalize single-bit widths to no range
+        if width == "1":
+            width = ""
         
         if width:
             port_line = f"    {direction} {width} {name}"

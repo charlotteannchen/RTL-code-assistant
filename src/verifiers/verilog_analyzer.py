@@ -24,7 +24,9 @@ class VerilogAnalyzer:
         self.issues: List[VerilogIssue] = []
         self.signal_declarations: Dict[str, str] = {}  # signal_name -> type
         self.module_ports: Dict[str, str] = {}  # port_name -> direction
+        self.module_names: List[str] = []  # names of modules encountered
         self.always_blocks: List[Dict] = []  # Track always blocks with their types
+        self.local_loop_vars: set = set()  # loop indices declared in for(...)
         
     def analyze_code(self, code: str) -> List[VerilogIssue]:
         """Analyze Verilog code and return list of issues"""
@@ -38,6 +40,7 @@ class VerilogAnalyzer:
         # First pass: collect declarations and always blocks
         self._collect_declarations(lines)
         self._collect_always_blocks(lines)
+        self._collect_loop_vars(lines)
         
         # Second pass: analyze for issues
         for i, line in enumerate(lines, 1):
@@ -57,9 +60,11 @@ class VerilogAnalyzer:
             line = line.strip()
             
             # Check for module declaration
-            if re.match(r'module\s+\w+', line):
+            mod_match = re.match(r'module\s+(\w+)', line)
+            if mod_match:
                 in_module = True
                 in_port_list = True
+                self.module_names.append(mod_match.group(1))
                 continue
             
             # Check for endmodule
@@ -92,6 +97,13 @@ class VerilogAnalyzer:
             
             # Check for input/output declarations
             if in_module and not in_port_list:
+                # Inline loop variable in for(...) header (SystemVerilog)
+                loop_hdr = re.search(r'for\s*\(\s*(?:int|integer)\s+(\w+)\s*=', line)
+                if loop_hdr:
+                    signal_name = loop_hdr.group(1)
+                    self.signal_declarations[signal_name] = "int"
+                    continue
+
                 input_match = re.match(r'input\s+(?:\[.*?\])?\s*(\w+)', line)
                 if input_match:
                     signal_name = input_match.group(1)
@@ -114,6 +126,19 @@ class VerilogAnalyzer:
                 if reg_match:
                     signal_name = reg_match.group(1)
                     self.signal_declarations[signal_name] = "reg"
+                    continue
+                
+                # Support Verilog/SystemVerilog integer variable declarations
+                integer_match = re.match(r'integer\s+(\w+)', line)
+                if integer_match:
+                    signal_name = integer_match.group(1)
+                    self.signal_declarations[signal_name] = "integer"
+                    continue
+
+                int_match = re.match(r'int\s+(\w+)', line)
+                if int_match:
+                    signal_name = int_match.group(1)
+                    self.signal_declarations[signal_name] = "int"
                     continue
     
     def _analyze_line(self, line: str, line_number: int):
@@ -255,12 +280,16 @@ class VerilogAnalyzer:
             'negedge', 'and', 'or', 'not', 'xor', 'xnor', 'nand', 'nor', 'initial',
             'timescale', 'dumpfile', 'dumpvars', 'finish', 'dut', 'edge', 'bit',
             'b0', 'b1', 'vcd', 'tb', 'clk', 'reset', 'enable', 'count', 'count_reg',
-            'counter_4bit', 'counter_4bit_tb', 'adder_8bit', 'adder_8bit_tb'
+            'counter_4bit', 'counter_4bit_tb', 'adder_8bit', 'adder_8bit_tb',
+            'default', 'for', 'integer', 'int'
         }
         
         for line in lines:
+            # Strip comments and string literals to avoid false identifiers
+            code_part = re.split(r'//', line, maxsplit=1)[0]
+            code_part = re.sub(r'".*?"', '', code_part)
             # Find signal references (simplified regex)
-            signal_refs = re.findall(r'\b([a-zA-Z_][a-zA-Z0-9_]*)\b', line)
+            signal_refs = re.findall(r'\b([a-zA-Z_][a-zA-Z0-9_]*)\b', code_part)
             for signal in signal_refs:
                 # Skip keywords, numbers, and system tasks
                 if (signal not in verilog_keywords and
@@ -281,6 +310,8 @@ class VerilogAnalyzer:
         for signal in all_signals:
             if (signal not in self.signal_declarations and 
                 signal not in self.module_ports and 
+                signal not in set(self.module_names) and
+                signal not in self.local_loop_vars and
                 signal not in verilog_keywords and
                 not signal.startswith('$') and  # System tasks like $display
                 not signal.startswith('`') and  # Compiler directives
@@ -376,3 +407,11 @@ class VerilogAnalyzer:
             if block['type'] == 'combinational' and block['start_line'] <= line_number <= block['end_line']:
                 return True
         return False
+
+    def _collect_loop_vars(self, lines: List[str]):
+        """Collect loop variables declared inline in for() headers (SystemVerilog)."""
+        self.local_loop_vars = set()
+        for line in lines:
+            m = re.search(r'for\s*\(\s*(?:int|integer)\s+(\w+)\s*=', line)
+            if m:
+                self.local_loop_vars.add(m.group(1))

@@ -1,7 +1,7 @@
 module register_16bit (
-    input 1 clk,
-    input 1 reset,
-    input 1 enable,
+    input clk,
+    input reset,
+    input enable,
     input [15:0] data_in,
     output [15:0] data_out
 );

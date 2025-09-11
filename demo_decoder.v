@@ -1,5 +1,5 @@
 module decoder (
-    input 1 enable,
+    input enable,
     input [7:0] data_in,
     output [255:0] data_out
 );

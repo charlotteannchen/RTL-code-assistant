@@ -1,7 +1,7 @@
 module counter_4bit (
-    input 1 clk,
-    input 1 reset,
-    input 1 enable,
+    input clk,
+    input reset,
+    input enable,
     output [3:0] count
 );
 // 4-bit Counter Module
